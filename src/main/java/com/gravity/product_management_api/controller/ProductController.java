@@ -1,5 +1,8 @@
 package com.gravity.product_management_api.controller;
 
+import com.gravity.product_management_api.dto.ProductDTO;
+import com.gravity.product_management_api.exception.ProductNotFoundException;
+import com.gravity.product_management_api.mapper.ProductMapper;
 import com.gravity.product_management_api.model.Product;
 import com.gravity.product_management_api.service.ProductService;
 import jakarta.validation.Valid;
@@ -11,65 +14,73 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
-    private final ProductService service;
 
-    public ProductController(ProductService service){
+    private final ProductService service;
+    private final ProductMapper mapper;
+
+    public ProductController(ProductService service, ProductMapper mapper) {
         this.service = service;
+        this.mapper = mapper;
     }
 
-    // Create Product
+    // Create product
     @PostMapping
-    public Product addProduct(@Valid @RequestBody Product product){
-        return service.saveProduct(product);
+    public ResponseEntity<ProductDTO> addProduct(@Valid @RequestBody Product product) {
+        Product saved = service.saveProduct(product);
+        return ResponseEntity.ok(mapper.toDTO(saved));
     }
 
     // Get all products
     @GetMapping
-    public List<Product> getAllProducts(){
-        return service.getAllProducts();
+    public List<ProductDTO> getAllProducts() {
+        return service.getAllProducts()
+                .stream()
+                .map(mapper::toDTO)
+                .collect(Collectors.toList());
     }
 
     // Get paginated + sorted products
     @GetMapping("/paginated")
-    public Page<Product> getPaginatedProducts(
+    public Page<ProductDTO> getPaginatedProducts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "5") int size,
             @RequestParam(defaultValue = "id") String sortBy,
             @RequestParam(defaultValue = "asc") String order
-    ){
+    ) {
         Sort sort = order.equalsIgnoreCase("desc") ?
                 Sort.by(sortBy).descending() :
                 Sort.by(sortBy).ascending();
 
         Pageable pageable = PageRequest.of(page, size, sort);
-        return service.getProducts(pageable);
+        return service.getProducts(pageable)
+                .map(mapper::toDTO);
     }
 
-    // Get product by id
+    // Get single product by id
+
     @GetMapping("/{id}")
-    public ResponseEntity<Product> getProductById(@PathVariable Long id){
-        return service.getProductById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<ProductDTO> getProductById(@PathVariable Long id) {
+        Product product = service.getProductById(id);
+        return ResponseEntity.ok(mapper.toDTO(product));
     }
 
     // Update product
     @PutMapping("/{id}")
-    public ResponseEntity<Product> updateProduct(@PathVariable Long id,
-                                                 @Valid @RequestBody Product product){
+    public ResponseEntity<ProductDTO> updateProduct(@PathVariable Long id,
+                                                    @Valid @RequestBody Product product) {
         Product updated = service.updateProduct(id, product);
-        if(updated == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok(updated);
+        return ResponseEntity.ok(mapper.toDTO(updated));
     }
 
     // Delete product
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteProduct(@PathVariable Long id){
-        if(service.deleteProduct(id)) return ResponseEntity.ok().build();
-        return ResponseEntity.notFound().build();
+    public ResponseEntity<String> deleteProduct(@PathVariable Long id) {
+        service.deleteProduct(id);
+        return ResponseEntity.ok("Product deleted successfully!");
     }
 }
